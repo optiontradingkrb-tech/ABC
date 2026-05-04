@@ -1,0 +1,279 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Option Chain Analyzer</title>
+    <link rel="preconnect" href="https://cdn.jsdelivr.net" />
+    <link rel="stylesheet" href="/static/styles.css?v=5" />
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+    <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
+  </head>
+  <body>
+    <main class="app-shell">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">NSE Option Chain Console</p>
+          <h1>Option Chain Analyzer</h1>
+          <p class="subtitle">Auto reads <strong>data/option.csv</strong> + Yahoo Finance 2-minute candles.</p>
+        </div>
+        <form id="uploadForm" class="upload-panel">
+          <input id="yahooSymbol" class="symbol-input" type="text" value="^NSEI" aria-label="Yahoo Finance symbol" />
+          <label class="file-picker">
+            <span id="fileLabel">Upload CSV</span>
+            <input id="csvFile" name="file" type="file" accept=".csv,.txt" />
+          </label>
+          <button type="submit">Analyze</button>
+        </form>
+      </header>
+
+      <section id="statusBanner" class="status-banner hidden"></section>
+
+      <section class="ticker-strip">
+        <div>
+          <span>Live Mode</span>
+          <strong id="liveMode">ON</strong>
+        </div>
+        <div>
+          <span>Primary File</span>
+          <strong>data/option.csv</strong>
+        </div>
+        <div>
+          <span>Refresh</span>
+          <strong>2 min</strong>
+        </div>
+        <div>
+          <span>Combined Source</span>
+          <strong id="dataSource">Waiting</strong>
+        </div>
+      </section>
+
+      <section class="hero-grid">
+        <article class="metric-card pcr-card">
+          <span>PCR</span>
+          <strong id="pcr">--</strong>
+          <small id="sourceFile">No Data</small>
+        </article>
+        <article class="metric-card">
+          <span>Support</span>
+          <strong id="support">--</strong>
+          <small>Max PE OI</small>
+        </article>
+        <article class="metric-card">
+          <span>Resistance</span>
+          <strong id="resistance">--</strong>
+          <small>Max CE OI</small>
+        </article>
+        <article class="metric-card">
+          <span>ATM Strike</span>
+          <strong id="atm">--</strong>
+          <small>Nearest midpoint</small>
+        </article>
+        <article class="metric-card yahoo-card">
+          <span>Yahoo Candle</span>
+          <strong id="yahooTrend">--</strong>
+          <small id="yahooPrice">--</small>
+        </article>
+      </section>
+
+      <section class="trade-grid">
+        <article id="signalCard" class="signal-card">
+          <div>
+            <span>Signal</span>
+            <strong id="signal">--</strong>
+          </div>
+          <div class="signal-meta">
+            <b id="signalBadge">No Data</b>
+            <p id="signalReason">Waiting for option chain data.</p>
+          </div>
+        </article>
+        <article class="trade-card">
+          <span>Entry</span>
+          <strong id="entry">--</strong>
+        </article>
+        <article class="trade-card">
+          <span>Stop Loss</span>
+          <strong id="stopLoss">--</strong>
+        </article>
+        <article class="trade-card">
+          <span>Target</span>
+          <strong id="target">--</strong>
+          <small id="targetPoints">--</small>
+        </article>
+        <article class="trade-card confidence-card">
+          <span>Confidence</span>
+          <strong id="confidenceLabel">--</strong>
+          <small id="confidenceScore">--</small>
+        </article>
+        <article class="trade-card">
+          <span>Hold Time</span>
+          <strong id="holdTime">--</strong>
+        </article>
+      </section>
+
+      <section class="depth-grid">
+        <article>
+          <span>Total CE OI</span>
+          <strong id="totalCeOi">--</strong>
+          <div class="meter"><i id="ceMeter"></i></div>
+        </article>
+        <article>
+          <span>Total PE OI</span>
+          <strong id="totalPeOi">--</strong>
+          <div class="meter pe"><i id="peMeter"></i></div>
+        </article>
+        <article>
+          <span>Max CE OI</span>
+          <strong id="maxCeOi">--</strong>
+          <small>Resistance strength</small>
+        </article>
+        <article>
+          <span>Max PE OI</span>
+          <strong id="maxPeOi">--</strong>
+          <small>Support strength</small>
+        </article>
+      </section>
+
+      <section class="content-grid">
+        <article class="panel chart-panel">
+          <div class="panel-heading">
+            <div>
+              <span>Open Interest</span>
+              <h2>CE OI vs PE OI</h2>
+            </div>
+            <div class="legend">
+              <i class="ce"></i> CE
+              <i class="pe"></i> PE
+            </div>
+          </div>
+          <div class="chart-wrap">
+            <canvas id="oiChart"></canvas>
+          </div>
+        </article>
+
+        <article class="panel chart-panel">
+          <div class="panel-heading">
+            <div>
+              <span>Yahoo Finance</span>
+              <h2>2-Min Candle Chart</h2>
+            </div>
+          </div>
+          <div class="chart-wrap trading-chart-wrap">
+            <div id="candleChart" class="trading-chart"></div>
+            <div id="levelBadges" class="level-badges"></div>
+          </div>
+        </article>
+      </section>
+
+      <section class="panel yahoo-detail-panel">
+        <div class="panel-heading">
+          <div>
+            <span>Yahoo 2-Min Candles</span>
+            <h2>Latest OHLC + Recent Candles</h2>
+          </div>
+          <strong id="yahooUpdated" class="panel-value">--</strong>
+        </div>
+        <div class="ohlc-grid">
+          <div><span>Open</span><strong id="yahooOpen">--</strong></div>
+          <div><span>High</span><strong id="yahooHigh">--</strong></div>
+          <div><span>Low</span><strong id="yahooLow">--</strong></div>
+          <div><span>Close</span><strong id="yahooClose">--</strong></div>
+          <div><span>VWAP</span><strong id="yahooVwap">--</strong></div>
+          <div><span>Volume</span><strong id="yahooVolume">--</strong></div>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>Time</th>
+                <th>Open</th>
+                <th>High</th>
+                <th>Low</th>
+                <th>Close</th>
+                <th>Volume</th>
+              </tr>
+            </thead>
+            <tbody id="candleRows">
+              <tr><td colspan="6">Waiting for Yahoo candles</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <section class="content-grid compact">
+        <article class="panel">
+          <div class="panel-heading">
+            <div>
+              <span>Smart Money</span>
+              <h2 id="smartMoneyStatus">--</h2>
+            </div>
+          </div>
+          <div class="money-grid">
+            <div>
+              <span>Total CE OI Change</span>
+              <strong id="ceChange">--</strong>
+            </div>
+            <div>
+              <span>Total PE OI Change</span>
+              <strong id="peChange">--</strong>
+            </div>
+          </div>
+          <div id="buildupList" class="buildup-list"></div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-heading">
+            <div>
+              <span>Today Signals</span>
+              <h2>Win / Loss Tracker</h2>
+            </div>
+          </div>
+          <div class="backtest-grid">
+            <div><span>Total Signals</span><strong id="todayTotal">--</strong></div>
+            <div><span>Wins</span><strong id="todayWins">--</strong></div>
+            <div><span>Losses</span><strong id="todayLosses">--</strong></div>
+            <div><span>Accuracy</span><strong id="todayAccuracy">--</strong></div>
+          </div>
+          <div id="signalList" class="file-list"></div>
+        </article>
+      </section>
+
+      <section class="content-grid compact">
+        <article class="panel">
+          <div class="panel-heading">
+            <div>
+              <span>Limits</span>
+              <h2>Session Guard</h2>
+            </div>
+          </div>
+          <div class="backtest-grid">
+            <div><span>Open Signals</span><strong id="todayOpen">--</strong></div>
+            <div><span>Max Signals</span><strong id="maxSignals">--</strong></div>
+          </div>
+        </article>
+
+        <article class="panel">
+          <div class="panel-heading">
+            <div>
+              <span>Backtesting</span>
+              <h2>CSV Folder Summary</h2>
+            </div>
+          </div>
+          <div class="backtest-grid">
+            <div><span>Total Days</span><strong id="totalDays">--</strong></div>
+            <div><span>Bullish</span><strong id="bullishCount">--</strong></div>
+            <div><span>Bearish</span><strong id="bearishCount">--</strong></div>
+            <div><span>Accuracy</span><strong id="accuracy">--</strong></div>
+          </div>
+          <div id="backtestFiles" class="file-list"></div>
+        </article>
+      </section>
+
+      <footer>
+        <span id="lastUpdated">Auto refresh every 2 minutes</span>
+      </footer>
+    </main>
+
+    <script src="/static/app.js?v=5"></script>
+  </body>
+</html>
