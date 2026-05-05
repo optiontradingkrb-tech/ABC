@@ -214,6 +214,17 @@ button:hover {
   margin-top: 14px;
 }
 
+.single-chart-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 14px;
+  margin-top: 14px;
+}
+
+.single-chart-grid .chart-wrap {
+  height: 520px;
+}
+
 .metric-card,
 .trade-card,
 .signal-card,

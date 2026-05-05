@@ -62,8 +62,6 @@ const ids = [
 const el = Object.fromEntries(ids.map((id) => [id, document.getElementById(id)]));
 const banner = document.getElementById("statusBanner");
 const uploadForm = document.getElementById("uploadForm");
-const csvFile = document.getElementById("csvFile");
-const fileLabel = document.getElementById("fileLabel");
 const yahooSymbol = document.getElementById("yahooSymbol");
 const signalCard = document.getElementById("signalCard");
 const buildupList = document.getElementById("buildupList");
@@ -91,31 +89,14 @@ yahooSymbol.addEventListener("keydown", (event) => {
   }
 });
 
-csvFile.addEventListener("change", () => {
-  fileLabel.textContent = csvFile.files[0]?.name || "Upload CSV";
-});
-
 uploadForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  if (!csvFile.files.length) {
-    showBanner("Choose a CSV file before analyzing.");
-    return;
-  }
-
-  const formData = new FormData(uploadForm);
-  showBanner("Uploading CSV and refreshing dashboard...");
-  const response = await fetch("/upload", { method: "POST", body: formData });
-  const payload = await response.json();
-  if (!response.ok) {
-    showBanner(payload.detail || "Upload failed.");
-    return;
-  }
-  showBanner(payload.message);
+  showBanner("Refreshing live Yahoo data...");
   await refreshAll();
 });
 
 async function refreshAll() {
-  await Promise.all([loadAnalysis(), loadBacktest(), loadTodaySignals()]);
+  await Promise.all([loadAnalysis(), loadTodaySignals()]);
 }
 
 async function loadAnalysis() {
@@ -156,16 +137,16 @@ async function loadTodaySignals() {
 
 function renderAnalysis(data) {
   const { metrics, signal, trade, smart_money: smartMoney } = data;
-  el.pcr.textContent = metrics.pcr.toFixed(2);
-  el.sourceFile.textContent = data.source_file || "Latest CSV";
-  el.dataSource.textContent = `${data.source_file || "CSV"} + Yahoo ${data.yahoo?.symbol || ""}`;
+  el.pcr.textContent = data.yahoo?.last_price ? fmt.format(data.yahoo.last_price) : "--";
+  el.sourceFile.textContent = data.source_file || "Yahoo Live";
+  el.dataSource.textContent = data.source_file || `Yahoo ${data.yahoo?.symbol || ""}`;
   el.support.textContent = fmt.format(metrics.support);
   el.resistance.textContent = fmt.format(metrics.resistance);
-  el.atm.textContent = fmt.format(metrics.atm);
-  el.totalCeOi.textContent = fmt.format(metrics.total_ce_oi);
-  el.totalPeOi.textContent = fmt.format(metrics.total_pe_oi);
-  el.maxCeOi.textContent = fmt.format(metrics.max_ce_oi);
-  el.maxPeOi.textContent = fmt.format(metrics.max_pe_oi);
+  el.atm.textContent = data.yahoo?.vwap ? fmt.format(data.yahoo.vwap) : "--";
+  el.totalCeOi.textContent = data.yahoo?.ema9 ? fmt.format(data.yahoo.ema9) : "--";
+  el.totalPeOi.textContent = data.yahoo?.ema21 ? fmt.format(data.yahoo.ema21) : "--";
+  el.maxCeOi.textContent = data.yahoo?.breaks_recent_high ? "High Break" : data.yahoo?.breaks_recent_low ? "Low Break" : "No Break";
+  el.maxPeOi.textContent = data.yahoo?.volume_available ? "Available" : "Index Vol 0";
   el.yahooTrend.textContent = data.yahoo?.trend || "--";
   el.yahooPrice.textContent = data.yahoo?.status === "ok" ? `${data.yahoo.symbol} @ ${fmt.format(data.yahoo.last_price)} | VWAP ${fmt.format(data.yahoo.vwap)}` : data.yahoo?.message || "--";
   el.signal.textContent = signal.direction === signal.action ? signal.direction : `${signal.direction} | ${signal.action}`;
@@ -179,8 +160,8 @@ function renderAnalysis(data) {
   el.confidenceScore.textContent = signal.confidence ? `${signal.confidence.score}% confidence` : "--";
   el.holdTime.textContent = trade.hold_time;
   el.smartMoneyStatus.textContent = smartMoney.status;
-  el.ceChange.textContent = fmt.format(smartMoney.total_ce_oi_change);
-  el.peChange.textContent = fmt.format(smartMoney.total_pe_oi_change);
+  el.ceChange.textContent = data.yahoo?.price_above_vwap ? "Above VWAP" : data.yahoo?.price_below_vwap ? "Below VWAP" : "--";
+  el.peChange.textContent = data.yahoo?.ema_bullish ? "EMA Bullish" : data.yahoo?.ema_bearish ? "EMA Bearish" : "--";
   el.lastUpdated.textContent = `Last updated ${new Date(data.updated_at).toLocaleString()}`;
 
   signalCard.classList.toggle("bullish", signal.direction === "BUY");
@@ -188,10 +169,9 @@ function renderAnalysis(data) {
   el.signal.className = signal.direction === "BUY" ? "positive" : signal.direction === "SELL" ? "negative" : "confidence-medium";
   el.signalBadge.className = signal.direction === "BUY" ? "badge positive-bg" : signal.direction === "SELL" ? "badge negative-bg" : "badge";
   el.confidenceLabel.className = confidenceClass(signal.confidence?.label);
-  renderMeters(metrics.total_ce_oi, metrics.total_pe_oi);
+  renderMeters(data.yahoo?.ema9 || 0, data.yahoo?.ema21 || 0);
 
   renderBuildup(smartMoney.buildup || []);
-  renderOiChart(data.chart, metrics.support, metrics.resistance, metrics.atm);
   renderCandleChart(data.yahoo?.candles || [], {
     support: metrics.support,
     resistance: metrics.resistance,
@@ -218,15 +198,15 @@ function confidenceClass(label) {
 }
 
 function renderMeters(ceOi, peOi) {
-  const total = Math.max(ceOi + peOi, 1);
-  ceMeter.style.width = `${Math.max((ceOi / total) * 100, 4)}%`;
-  peMeter.style.width = `${Math.max((peOi / total) * 100, 4)}%`;
+  const total = Math.max(Math.abs(ceOi) + Math.abs(peOi), 1);
+  ceMeter.style.width = `${Math.max((Math.abs(ceOi) / total) * 100, 4)}%`;
+  peMeter.style.width = `${Math.max((Math.abs(peOi) / total) * 100, 4)}%`;
 }
 
 function renderBuildup(rows) {
   buildupList.innerHTML = "";
   if (!rows.length) {
-    buildupList.innerHTML = "<div><strong>No OI change data</strong><span>Upload CSV with change columns</span></div>";
+    buildupList.innerHTML = "<div><strong>Live candle mode</strong><span>Option-chain CSV is disabled</span></div>";
     return;
   }
   rows.forEach((row) => {

@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>Option Chain Analyzer</title>
     <link rel="preconnect" href="https://cdn.jsdelivr.net" />
-    <link rel="stylesheet" href="/static/styles.css?v=5" />
+    <link rel="stylesheet" href="/static/styles.css?v=6" />
     <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
     <script src="https://unpkg.com/lightweight-charts@4.2.3/dist/lightweight-charts.standalone.production.js"></script>
   </head>
@@ -15,15 +15,11 @@
         <div>
           <p class="eyebrow">NSE Option Chain Console</p>
           <h1>Option Chain Analyzer</h1>
-          <p class="subtitle">Auto reads <strong>data/option.csv</strong> + Yahoo Finance 2-minute candles.</p>
+          <p class="subtitle">Live Yahoo Finance candles with EMA/VWAP breakout signal engine.</p>
         </div>
         <form id="uploadForm" class="upload-panel">
           <input id="yahooSymbol" class="symbol-input" type="text" value="^NSEI" aria-label="Yahoo Finance symbol" />
-          <label class="file-picker">
-            <span id="fileLabel">Upload CSV</span>
-            <input id="csvFile" name="file" type="file" accept=".csv,.txt" />
-          </label>
-          <button type="submit">Analyze</button>
+          <button type="submit">Refresh</button>
         </form>
       </header>
 
@@ -35,8 +31,8 @@
           <strong id="liveMode">ON</strong>
         </div>
         <div>
-          <span>Primary File</span>
-          <strong>data/option.csv</strong>
+          <span>Data Mode</span>
+          <strong>Live API</strong>
         </div>
         <div>
           <span>Refresh</span>
@@ -50,24 +46,24 @@
 
       <section class="hero-grid">
         <article class="metric-card pcr-card">
-          <span>PCR</span>
+          <span>Last Price</span>
           <strong id="pcr">--</strong>
-          <small id="sourceFile">No Data</small>
+          <small id="sourceFile">Yahoo Live</small>
         </article>
         <article class="metric-card">
-          <span>Support</span>
+          <span>Live Support</span>
           <strong id="support">--</strong>
-          <small>Max PE OI</small>
+          <small>Recent swing low</small>
         </article>
         <article class="metric-card">
-          <span>Resistance</span>
+          <span>Live Resistance</span>
           <strong id="resistance">--</strong>
-          <small>Max CE OI</small>
+          <small>Recent swing high</small>
         </article>
         <article class="metric-card">
-          <span>ATM Strike</span>
+          <span>VWAP Anchor</span>
           <strong id="atm">--</strong>
-          <small>Nearest midpoint</small>
+          <small>Live price reference</small>
         </article>
         <article class="metric-card yahoo-card">
           <span>Yahoo Candle</span>
@@ -113,44 +109,28 @@
 
       <section class="depth-grid">
         <article>
-          <span>Total CE OI</span>
+          <span>EMA 9</span>
           <strong id="totalCeOi">--</strong>
           <div class="meter"><i id="ceMeter"></i></div>
         </article>
         <article>
-          <span>Total PE OI</span>
+          <span>EMA 21</span>
           <strong id="totalPeOi">--</strong>
           <div class="meter pe"><i id="peMeter"></i></div>
         </article>
         <article>
-          <span>Max CE OI</span>
+          <span>Breakout</span>
           <strong id="maxCeOi">--</strong>
-          <small>Resistance strength</small>
+          <small>Recent high/low break</small>
         </article>
         <article>
-          <span>Max PE OI</span>
+          <span>Volume</span>
           <strong id="maxPeOi">--</strong>
-          <small>Support strength</small>
+          <small>Yahoo index volume may be zero</small>
         </article>
       </section>
 
-      <section class="content-grid">
-        <article class="panel chart-panel">
-          <div class="panel-heading">
-            <div>
-              <span>Open Interest</span>
-              <h2>CE OI vs PE OI</h2>
-            </div>
-            <div class="legend">
-              <i class="ce"></i> CE
-              <i class="pe"></i> PE
-            </div>
-          </div>
-          <div class="chart-wrap">
-            <canvas id="oiChart"></canvas>
-          </div>
-        </article>
-
+      <section class="single-chart-grid">
         <article class="panel chart-panel">
           <div class="panel-heading">
             <div>
@@ -204,17 +184,17 @@
         <article class="panel">
           <div class="panel-heading">
             <div>
-              <span>Smart Money</span>
-              <h2 id="smartMoneyStatus">--</h2>
+              <span>Signal Logic</span>
+              <h2 id="smartMoneyStatus">EMA / VWAP / Breakout</h2>
             </div>
           </div>
           <div class="money-grid">
             <div>
-              <span>Total CE OI Change</span>
+              <span>Price vs VWAP</span>
               <strong id="ceChange">--</strong>
             </div>
             <div>
-              <span>Total PE OI Change</span>
+              <span>EMA Direction</span>
               <strong id="peChange">--</strong>
             </div>
           </div>
@@ -255,17 +235,16 @@
         <article class="panel">
           <div class="panel-heading">
             <div>
-              <span>Backtesting</span>
-              <h2>CSV Folder Summary</h2>
+              <span>Live API</span>
+              <h2>Free Yahoo Mode</h2>
             </div>
           </div>
           <div class="backtest-grid">
-            <div><span>Total Days</span><strong id="totalDays">--</strong></div>
-            <div><span>Bullish</span><strong id="bullishCount">--</strong></div>
-            <div><span>Bearish</span><strong id="bearishCount">--</strong></div>
-            <div><span>Accuracy</span><strong id="accuracy">--</strong></div>
+            <div><span>Provider</span><strong>Yahoo</strong></div>
+            <div><span>Interval</span><strong>2 Min</strong></div>
+            <div><span>Logic</span><strong>EMA/VWAP</strong></div>
+            <div><span>Data</span><strong>OHLC</strong></div>
           </div>
-          <div id="backtestFiles" class="file-list"></div>
         </article>
       </section>
 
@@ -274,6 +253,6 @@
       </footer>
     </main>
 
-    <script src="/static/app.js?v=5"></script>
+    <script src="/static/app.js?v=7"></script>
   </body>
 </html>

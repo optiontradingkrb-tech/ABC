@@ -209,6 +209,6 @@ def _no_trade_payload() -> dict[str, Any]:
         "target_points": "Minimum RR 1:2",
         "stop_loss_points": "0.25%-0.4%",
         "hold_time": "Wait",
-        "style": "Rule-based CSV + Yahoo Scalping",
+        "style": "Rule-based Yahoo Live Scalping",
         "action": "NO TRADE",
     }

@@ -9,7 +9,7 @@ from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
 
-from analyzer import DATA_DIR, analyze_combined, run_backtest, save_upload
+from analyzer import DATA_DIR, analyze_live_yahoo, run_backtest, save_upload
 from database import daily_signal_stats, init_db, process_analysis_signal
 from notifier import send_signal_alert
 
@@ -70,7 +70,7 @@ async def upload(file: UploadFile = File(...)) -> dict:
 
 @app.get("/analyze")
 async def analyze(symbol: str = "^NSEI") -> dict:
-    analysis = process_analysis_signal(analyze_combined(symbol=symbol))
+    analysis = process_analysis_signal(analyze_live_yahoo(symbol=symbol))
     if analysis.get("telegram_alert_required"):
         send_signal_alert(analysis.get("saved_signal"))
     return analysis

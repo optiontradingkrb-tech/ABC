@@ -94,6 +94,58 @@ def analyze_combined(symbol: str = "^NSEI", data_dir: Path = DATA_DIR) -> dict[s
     return _merge_option_and_yahoo(option_result, yahoo_result)
 
 
+def analyze_live_yahoo(symbol: str = "^NSEI") -> dict[str, Any]:
+    yahoo_result = analyze_yahoo_candles(symbol)
+    now = datetime.now().isoformat(timespec="seconds")
+    if yahoo_result.get("status") != "ok":
+        return {
+            "status": "error",
+            "message": yahoo_result.get("message", "Yahoo data unavailable."),
+            "source_file": f"Yahoo: {symbol}",
+            "source": "yahoo_live",
+            "updated_at": now,
+            "yahoo": yahoo_result,
+        }
+
+    signal = _yahoo_live_signal(yahoo_result)
+    candles = yahoo_result.get("candles", [])
+    support, resistance = _candle_support_resistance(candles)
+    last_price = float(yahoo_result["last_price"])
+    trade = _percent_trade(signal["direction"], last_price) if signal["direction"] in {"BUY", "SELL"} else _no_trade()
+
+    return {
+        "status": "ok",
+        "source_file": f"Yahoo: {yahoo_result['symbol']}",
+        "source": "yahoo_live",
+        "updated_at": now,
+        "metrics": {
+            "pcr": 0,
+            "total_ce_oi": 0,
+            "total_pe_oi": 0,
+            "max_ce_oi": 0,
+            "max_pe_oi": 0,
+            "support": support,
+            "resistance": resistance,
+            "atm": round(last_price, 2),
+        },
+        "signal": signal,
+        "trade": trade,
+        "smart_money": {
+            "total_ce_oi_change": 0,
+            "total_pe_oi_change": 0,
+            "status": "Live Candle Mode",
+            "buildup": [],
+        },
+        "chart": [],
+        "yahoo": yahoo_result,
+        "option_bias": {
+            "bias": "Disabled",
+            "pressure": "Yahoo Live",
+            "strength": signal["confidence"]["score"],
+        },
+    }
+
+
 def analyze_yahoo_candles(symbol: str = "^NSEI") -> dict[str, Any]:
     symbol = (symbol or "^NSEI").strip().upper()
     try:
@@ -551,7 +603,7 @@ def _percent_trade(signal: str, entry: float) -> dict[str, Any]:
         "target_points": "0.6%",
         "stop_loss_points": "0.3%",
         "hold_time": "5-15 min",
-        "style": "Rule-based CSV + Yahoo Scalping",
+        "style": "Rule-based Yahoo Live Scalping",
         "action": signal,
     }
 
@@ -564,7 +616,7 @@ def _no_trade() -> dict[str, Any]:
         "target_points": "Minimum RR 1:2",
         "stop_loss_points": "0.25%-0.4%",
         "hold_time": "Wait",
-        "style": "Rule-based CSV + Yahoo Scalping",
+        "style": "Rule-based Yahoo Live Scalping",
         "action": "NO TRADE",
     }
 
@@ -602,6 +654,91 @@ def _value_at(values: list[Any] | None, index: int) -> Any:
     if not values or index >= len(values):
         return None
     return values[index]
+
+
+def _yahoo_live_signal(yahoo: dict[str, Any]) -> dict[str, Any]:
+    candles = yahoo.get("candles", [])
+    if len(candles) < 8:
+        return _final_signal("NO TRADE", 0, "NO TRADE: not enough Yahoo candles.")
+
+    last = candles[-1]
+    prev = candles[-2]
+    last_price = float(yahoo["last_price"])
+    vwap = float(yahoo["vwap"])
+    ema9 = float(yahoo["ema9"])
+    ema21 = float(yahoo["ema21"])
+    price_distance = abs(last_price - vwap) / max(last_price, 1)
+    green = float(last["close"]) >= float(last["open"])
+    red = float(last["close"]) <= float(last["open"])
+    recent_high = max(float(row["high"]) for row in candles[-8:-1])
+    recent_low = min(float(row["low"]) for row in candles[-8:-1])
+
+    buy_score = 0
+    sell_score = 0
+
+    if last_price > vwap:
+        buy_score += 25
+    if last_price < vwap:
+        sell_score += 25
+    if ema9 > ema21:
+        buy_score += 25
+    if ema9 < ema21:
+        sell_score += 25
+    if float(last["close"]) > float(prev["high"]) or float(last["close"]) > recent_high:
+        buy_score += 18
+    if float(last["close"]) < float(prev["low"]) or float(last["close"]) < recent_low:
+        sell_score += 18
+    if green:
+        buy_score += 8
+    if red:
+        sell_score += 8
+    if 0.0005 <= price_distance <= 0.005:
+        if last_price > vwap:
+            buy_score += 10
+        if last_price < vwap:
+            sell_score += 10
+    if yahoo.get("higher_highs"):
+        buy_score += 7
+    if yahoo.get("lower_lows"):
+        sell_score += 7
+    if yahoo.get("volume_spike"):
+        if yahoo.get("volume_available"):
+            buy_score += 4
+            sell_score += 4
+        else:
+            buy_score += 2
+            sell_score += 2
+
+    buy_blocked = last_price < vwap or ema9 < ema21
+    sell_blocked = last_price > vwap or ema9 > ema21
+
+    if buy_score >= 70 and not buy_blocked and buy_score >= sell_score + 10:
+        return _final_signal(
+            "BUY",
+            min(95, buy_score),
+            f"BUY: price above VWAP, EMA9 above EMA21, breakout score {buy_score}.",
+        )
+    if sell_score >= 70 and not sell_blocked and sell_score >= buy_score + 10:
+        return _final_signal(
+            "SELL",
+            min(95, sell_score),
+            f"SELL: price below VWAP, EMA9 below EMA21, breakdown score {sell_score}.",
+        )
+
+    return _final_signal(
+        "NO TRADE",
+        max(buy_score, sell_score),
+        f"NO TRADE: high-probability threshold not met. BUY score {buy_score}, SELL score {sell_score}.",
+    )
+
+
+def _candle_support_resistance(candles: list[dict[str, Any]]) -> tuple[float, float]:
+    if not candles:
+        return 0, 0
+    recent = candles[-60:]
+    support = min(float(row["low"]) for row in recent)
+    resistance = max(float(row["high"]) for row in recent)
+    return round(support, 2), round(resistance, 2)
 
 
 def _csv_shape_score(df: pd.DataFrame) -> int:
